@@ -67,7 +67,9 @@ public final class StaffController {
                 .append(kpi("Reproducciones", ctx.db().totalViews(), "de usuarios reales"))
                 .append(kpi("Calificaciones", ctx.db().totalRatings(false), "+" + (ctx.db().totalRatings(true) - ctx.db().totalRatings(false)) + " de la comunidad"))
                 .append(kpi("Tiempo activo", up.toHours() + " h " + up.toMinutesPart() + " min", "desde el último despliegue"))
-                .append("</div><div class=\"cols\">");
+                .append("</div>")
+                .append(j48Panel())
+                .append("<div class=\"cols\">");
 
         // usuarios por rol
         Map<Role, Long> byRole = new EnumMap<>(Role.class);
@@ -123,6 +125,33 @@ public final class StaffController {
         if (events.isEmpty()) sb.append("<tr><td colspan=\"4\" class=\"muted\">Sin eventos.</td></tr>");
         sb.append("</tbody></table></div></div></section>");
         return Response.html(Html.page(req, "Panel de control", "panel", sb.toString()));
+    }
+
+    /** Tarjeta didáctica: estado y métricas del árbol J48 (Weka) entrenado en este servidor. */
+    private String j48Panel() {
+        var weka = ctx.recommender().weka();
+        var cfg = weka.config();
+        var eval = ctx.recommender().modelEvaluation().orElse(null);
+        StringBuilder p = new StringBuilder("<div class=\"card-box j48-panel\"><div class=\"panel-head\"><h2>Modelo J48 (Weka) · árbol de decisión</h2>")
+                .append("<div class=\"actions\"><a class=\"btn btn-ghost small\" href=\"/modelo\">Ver árbol y explicación didáctica →</a></div></div>");
+        if (eval != null) {
+            p.append("<div class=\"kpis\">")
+                    .append(kpi("Precisión CV", String.format(java.util.Locale.ROOT, "%.1f%%", eval.accuracyPct()), "validación cruzada (hasta 10 folds)"))
+                    .append(kpi("Kappa", String.format(java.util.Locale.ROOT, "%.2f", eval.kappa()), "acuerdo más allá del azar"))
+                    .append(kpi("MAE", String.format(java.util.Locale.ROOT, "%.3f", eval.meanAbsoluteError()), "error absoluto medio"))
+                    .append(kpi("Instancias", eval.trainingInstances(), eval.positiveClass() + " SI · " + eval.negativeClass() + " NO"))
+                    .append("</div>")
+                    .append("<p class=\"muted small\">").append(esc(eval.oneLine())).append("</p>");
+        } else {
+            p.append("<p class=\"muted\">El árbol J48 no está entrenado todavía (mínimo 30 instancias y ambas clases). ")
+                    .append("El motor usa el híbrido clásico mientras tanto.</p>");
+        }
+        p.append("<p class=\"muted small\">Podado: ").append(cfg.pruned() ? "sí" : "no (unpruned)")
+                .append(" · confidenceFactor=").append(cfg.confidenceFactor())
+                .append(" · minNumObj=").append(cfg.minNumObj())
+                .append(" · folds=").append(cfg.folds())
+                .append(" · Clase: <code>recomienda</code> (SI = estrellas ≥ 4) · JSON en <a href=\"/api/modelo\">/api/modelo</a></p></div>");
+        return p.toString();
     }
 
     private static String kpi(String label, Object value, String hint) {

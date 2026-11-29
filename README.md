@@ -11,6 +11,10 @@ Plataforma tipo streaming que **recomienda películas según tus gustos**, con 5
 - Motor de recomendación híbrido con **árbol de decisión J48 (Weka)** entrenado con las calificaciones:
   predice "recomendar / no recomendar" por película y usuario, con validación cruzada y explicación de cada sugerencia
   (además de contenido, colaborativo y popularidad como señales complementarias).
+- **`/modelo` (didáctica del algoritmo):** estado real del modelo, precisión de validación cruzada, kappa, MAE,
+  parámetros de poda (`WEKA_J48_*`), el árbol aprendido en texto y los 12 atributos — visible para cualquier cuenta.
+  La ficha de cada película muestra qué opina J48 para ti (probabilidad, veredicto y señales exactas); el panel de staff
+  incluye la tarjeta del modelo y `/api/modelo` expone las métricas en JSON.
 - Roles: Administrador, Supervisor, Premium, Estándar, Infantil.
 - 277 películas; pósters oficiales vía TMDB (opcional) o generados en Java.
 - Calificaciones 1–5★, Mi lista, historial, reproducción simulada, búsqueda y filtros.

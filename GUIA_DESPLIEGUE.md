@@ -79,6 +79,7 @@ CineMatch recomienda con un **árbol de decisión J48** (`weka.classifiers.trees
 - **Poda:** por defecto J48 se entrena **podado** (`WEKA_J48_PRUNED=true`, `WEKA_J48_CONFIDENCE=0.25`, `WEKA_J48_MIN_OBJ=2`, `WEKA_J48_FOLDS=3`). Con `WEKA_J48_PRUNED=false` el árbol no se poda.
 - **Reglas por rol intactas:** el árbol jamás viola las reglas de negocio — los candidatos se filtran antes por visibilidad (edad del perfil Infantil, estrenos solo Premium/Staff) y se excluyen las películas ya vistas o calificadas.
 - **Arranque en frío:** sin calificaciones suficientes (< 30 instancias o una sola clase), el motor cae al híbrido clásico (contenido + colaborativo + popularidad) y las fichas lo indican.
+- **Didáctica en la web:** la ruta `/modelo` (cualquier usuario con sesión) explica el algoritmo paso a paso con el estado REAL del modelo: instancias, precisión de validación cruzada, kappa, MAE, parámetros de poda vigentes, la salida textual del árbol aprendido y las reglas que J48 no rompe. La ficha de cada película muestra qué opina J48 para ti (probabilidad, veredicto y los 11 atributos exactos que leyó), el panel de staff incluye una tarjeta con las métricas del modelo y `/api/modelo` expone las mismas métricas en JSON.
 
 ---
 
@@ -162,7 +163,8 @@ Motor híbrido en `RecommendationEngine.java`:
 - **Basado en contenido:** perfil de pesos por género y director que se arma con tus calificaciones (5★ suma, 1★ resta), lo que viste y los géneros favoritos que elegiste.
 - **Popularidad:** promedio bayesiano + reproducciones, para usuarios nuevos ("arranque en frío").
 - Los pesos se adaptan: cuanto más calificas, más pesa el colaborativo. La fila se diversifica (máx. 3 títulos del mismo director) y cada sugerencia trae su explicación ("Porque te gusta Ciencia ficción", "Porque disfrutaste Interestelar"...).
-- Para que el colaborativo funcione desde el primer día, se genera una **comunidad simulada de 90 espectadores** (unas 3 200 calificaciones con semilla fija). No son cuentas y no pueden iniciar sesión.
+- Para que el colaborativo funcione desde el primer día, se genera una **comunidad simulada de 64 espectadores** (unas 2 400 calificaciones con semilla fija). No son cuentas y no pueden iniciar sesión.
+- La **ficha de cada película** incluye el panel «¿Qué opina J48?»: probabilidad de la clase `recomienda`, veredicto, la explicación de la predicción y la tabla de señales exactas (afinidades, medias, popularidad…) que el árbol leyó para ti.
 
 ---
 
@@ -174,11 +176,13 @@ Motor híbrido en `RecommendationEngine.java`:
 | `/explorar` | Todos | Búsqueda por título/director/año, filtros por género y orden |
 | `/pelicula/{id}` | Todos | Detalle, calificar 1–5★, Mi lista, reproducir, similares |
 | `/mi-lista`, `/historial`, `/perfil` | Todos | Lista, historial y edición de perfil, gustos y contraseña |
+| `/modelo` | Sesión iniciada | Panel didáctico del algoritmo J48: estado real, métricas CV, configuración de poda, árbol aprendido y atributos |
 | `/panel` | Admin, Supervisor | KPIs, usuarios por tipo, interés por género, top, auditoría |
 | `/usuarios` | Admin, Supervisor | Gestión de cuentas (con reglas por rol) |
 | `/admin/peliculas` | Admin | CRUD del catálogo |
 | `/api/recomendaciones?limit=10` | Sesión iniciada | JSON con recomendaciones |
 | `/api/peliculas?q=&genero=` | Sesión iniciada | JSON del catálogo visible |
+| `/api/modelo` | Sesión iniciada | JSON con las métricas del modelo J48 (validación cruzada, poda, clase) |
 | `/health` | Público | Estado para Render |
 
 ---

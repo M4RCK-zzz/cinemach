@@ -65,7 +65,7 @@ public final class Html {
                     .append("\">").append(esc(u.initials())).append("</span></summary><div class=\"menu\">")
                     .append("<div class=\"menu-head\"><strong>").append(esc(u.displayName())).append("</strong><span class=\"badge role-")
                     .append(u.role().name().toLowerCase()).append("\">").append(esc(u.role().label())).append("</span></div>")
-                    .append("<a href=\"/perfil\">Mi perfil y gustos</a><a href=\"/historial\">Historial</a>")
+                    .append("<a href=\"/perfil\">Mi perfil y gustos</a><a href=\"/historial\">Historial</a><a href=\"/modelo\">El algoritmo J48 (Weka)</a>")
                     .append("<form method=\"post\" action=\"/logout\">").append(csrf(req))
                     .append("<button type=\"submit\" class=\"linklike\">Cerrar sesión</button></form></div></details>");
         }
@@ -105,6 +105,7 @@ public final class Html {
 
     private static void footer(StringBuilder sb) {
         sb.append("<footer class=\"footer\"><p>CineMatch · Plataforma de recomendación de películas desarrollada 100% en Java.</p>");
+        sb.append("<p>Motor de recomendación: árbol de decisión <a href=\"/modelo\">J48 de Weka</a> · <a href=\"/modelo\">Cómo funciona y métricas del modelo</a></p>");
         if (tmdbAttribution)
             sb.append("<p class=\"muted\">Pósters proporcionados por TMDB. Este producto usa la API de TMDB pero no está avalado ni certificado por TMDB.</p>");
         sb.append("</footer>");

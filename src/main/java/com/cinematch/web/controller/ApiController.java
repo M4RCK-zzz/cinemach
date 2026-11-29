@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /** Pósters, health check para Render y una API JSON de recomendaciones. */
@@ -27,6 +28,7 @@ public final class ApiController {
         r.publicGet("/health", this::health);
         r.get("/api/recomendaciones", this::recommendations);
         r.get("/api/peliculas", this::movies);
+        r.get("/api/modelo", this::model);
         r.publicGet("/robots\\.txt", req -> Response.text(200, "User-agent: *\nDisallow: /\n"));
         r.publicGet("/favicon\\.ico", req -> Response.redirect("/static/favicon.svg"));
     }
@@ -65,6 +67,41 @@ public final class ApiController {
             sb.append(movieJson(r.movie(), "\"match\":" + r.matchPercent() + ",\"reason\":" + json(r.reason())));
         }
         return Response.json(200, sb.append("]}").toString());
+    }
+
+    /** Métricas reales del modelo J48 (mismos números que muestra el panel), en JSON. */
+    private Response model(Request req) {
+        var weka = ctx.recommender().weka();
+        var cfg = weka.config();
+        boolean ready = weka.isReady();
+        Optional<com.cinematch.ml.J48Recommender.EvaluationSummary> eval = ctx.recommender().modelEvaluation();
+        StringBuilder sb = new StringBuilder("{\"motor\":\"weka.classifiers.trees.J48\",\"algoritmo\":\"J48 (C4.5) - árbol de decisión\"")
+                .append(",\"entrenado\":").append(ready)
+                .append(",\"clase\":\"recomienda (SI = estrellas >= 4)\"")
+                .append(",\"poda\":{\"podado\":").append(cfg.pruned())
+                .append(",\"confidenceFactor\":").append(num(cfg.confidenceFactor(), "%.2f"))
+                .append(",\"minNumObj\":").append(cfg.minNumObj())
+                .append(",\"foldsPodaInterna\":").append(cfg.folds()).append('}');
+        if (eval.isPresent()) {
+            var e = eval.get();
+            sb.append(",\"validacionCruzada\":{\"instancias\":").append(e.trainingInstances())
+                    .append(",\"positivasSI\":").append(e.positiveClass())
+                    .append(",\"negativasNO\":").append(e.negativeClass())
+                    .append(",\"precisionPct\":").append(num(e.accuracyPct(), "%.2f"))
+                    .append(",\"kappa\":").append(num(e.kappa(), "%.3f"))
+                    .append(",\"mae\":").append(num(e.meanAbsoluteError(), "%.3f"))
+                    .append(",\"precisionPonderada\":").append(num(e.weightedPrecision(), "%.2f"))
+                    .append(",\"recallPonderado\":").append(num(e.weightedRecall(), "%.2f"))
+                    .append('}');
+        } else {
+            sb.append(",\"validacionCruzada\":null");
+        }
+        return Response.json(200, sb.append('}').toString()).header("Cache-Control", "no-store");
+    }
+
+    /** Número JSON válido: null si el valor no es finito (evita emitir NaN/Infinity). */
+    private static String num(double v, String fmt) {
+        return Double.isNaN(v) || Double.isInfinite(v) ? "null" : String.format(Locale.ROOT, fmt, v);
     }
 
     private Response movies(Request req) {

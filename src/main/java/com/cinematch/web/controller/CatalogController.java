@@ -70,7 +70,7 @@ public final class CatalogController {
         if (u.role() == Role.INFANTIL)
             sb.append("<div class=\"notice kids\">Perfil <strong>Infantil</strong>: solo ves películas ATP y +7.</div>");
 
-        if (recs.size() > 1) sb.append(Html.rowOfRecs("Recomendadas para ti", "Según tus calificaciones y gustos", recs.subList(1, recs.size())));
+        if (recs.size() > 1) sb.append(Html.rowOfRecs("Recomendadas para ti", "Árbol de decisión J48 (Weka) sobre tus calificaciones y la comunidad", recs.subList(1, recs.size())));
 
         ctx.recommender().anchorFor(u).ifPresent(anchor -> sb.append(Html.rowOfRecs(
                 "Porque te gustó «" + anchor.title() + "»", null, ctx.recommender().becauseYouWatched(u, anchor, 18))));
@@ -230,8 +230,45 @@ public final class CatalogController {
         if (mine > 0) sb.append("<button type=\"submit\" name=\"estrellas\" value=\"0\" class=\"linklike small\">Quitar</button>");
         sb.append("</form></div></div></section>");
 
+        sb.append(j48Insight(u, m, watched));
+
         sb.append(Html.rowOfRecs("Más títulos similares", "Por géneros, dirección y gustos de la comunidad", ctx.recommender().similarTo(m, u, 18)));
         return Response.html(Html.page(req, m.title(), "", sb.toString()));
+    }
+
+    /**
+     * Panel didáctico en la ficha: predicción J48 personalizada (probabilidad, veredicto y las
+     * señales exactas que leyó el árbol). Solo se muestra si el modelo está entrenado; nunca
+     * revela contenido fuera de los permisos del usuario (la ficha ya exige canView).
+     */
+    private String j48Insight(User u, Movie m, boolean watched) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<section class=\"panel j48-panel\"><div class=\"panel-head\"><h2>¿Qué opina J48 sobre «")
+                .append(esc(m.title())).append("» para ti?</h2><span class=\"badge badge-j48\">Weka · árbol de decisión</span></div>");
+        var insightOpt = ctx.recommender().weka().insightFor(u, m);
+        if (insightOpt.isEmpty()) {
+            sb.append("<p class=\"muted\">J48 aún no está disponible: hacen falta más calificaciones para entrenar el árbol. ")
+                    .append("CineMatch recomienda con el híbrido clásico (contenido + colaborativo + popularidad).</p></section>");
+            return sb.toString();
+        }
+        var in = insightOpt.get();
+        int pct = (int) Math.round(in.probability() * 100.0);
+        String cls = pct >= 60 ? "ok" : pct >= 40 ? "mid" : "low";
+        String verdict = in.recommend() ? "Te la recomienda" : "No es de tus favoritas, según el árbol";
+        sb.append("<div class=\"j48-verdict\"><div class=\"j48-score\"><strong>").append(pct).append("%</strong>")
+                .append("<span>probabilidad «recomienda»</span></div>")
+                .append("<div class=\"j48-main\">")
+                .append("<p class=\"j48-line\"><strong>").append(esc(verdict)).append(".</strong> ").append(esc(in.explanation())).append("</p>")
+                .append("<progress class=\"prob ").append(cls).append("\" max=\"100\" value=\"").append(pct)
+                .append("\" aria-label=\"Probabilidad J48: ").append(pct).append("%\"></progress>");
+        if (watched) sb.append("<p class=\"muted small\">Ya la viste: no volverá a sugerírtela ninguna fila (lo visto se excluye siempre).</p>");
+        sb.append("<p class=\"muted small\">Así leyó el árbol tus datos · <a href=\"/modelo\">¿Cómo funciona el algoritmo J48? →</a></p>")
+                .append("</div></div>")
+                .append("<div class=\"feature-list\">");
+        for (var f : in.features())
+            sb.append("<div class=\"feature\"><span class=\"k\">").append(esc(f.attribute())).append("</span><span class=\"v\">").append(esc(f.value())).append("</span></div>");
+        sb.append("</div></section>");
+        return sb.toString();
     }
 
     private Response rate(Request req) {

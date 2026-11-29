@@ -269,3 +269,30 @@ body.auth { min-height: 100vh; position: relative; overflow-x: hidden; }
   .auth-bg { grid-template-columns: repeat(4, 1fr); }
 }
 .card-box h2, .panel-head h2 { margin-top: 0; }
+
+/* ---------- J48 (Weka) · ficha y página del modelo ---------- */
+.badge-j48 { background: var(--blue); color: #fff; }
+.j48-panel { border-left: 3px solid var(--blue); }
+.j48-verdict { display: flex; gap: 1.2rem; align-items: stretch; flex-wrap: wrap; margin: .4rem 0 1rem; }
+.j48-score { background: #0009; border: 1px solid #ffffff14; border-radius: 10px; padding: .7rem 1.2rem; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 150px; text-align: center; }
+.j48-score strong { font-size: 2.1rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.j48-score span { color: var(--muted); font-size: .72rem; margin-top: .3rem; }
+.j48-main { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: .45rem; justify-content: center; }
+.j48-line { margin: 0; font-size: 1.02rem; }
+progress.prob { height: 16px; border-radius: 99px; background: #262626; }
+progress.prob::-webkit-progress-bar { background: #262626; border-radius: 99px; }
+progress.prob.ok::-webkit-progress-value { background: linear-gradient(90deg, #15803d, var(--green)); }
+progress.prob.mid::-webkit-progress-value { background: linear-gradient(90deg, #a16207, var(--amber)); }
+progress.prob.low::-webkit-progress-value { background: linear-gradient(90deg, #7f1d1d, #ef4444); }
+progress.prob.ok::-moz-progress-bar { background: linear-gradient(90deg, #15803d, var(--green)); }
+progress.prob.mid::-moz-progress-bar { background: linear-gradient(90deg, #a16207, var(--amber)); }
+progress.prob.low::-moz-progress-bar { background: linear-gradient(90deg, #7f1d1d, #ef4444); }
+.feature-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(215px, 1fr)); gap: .55rem; margin-top: 1rem; }
+.feature { background: #0009; border: 1px solid #ffffff14; border-radius: 8px; padding: .5rem .7rem; display: flex; flex-direction: column; gap: .15rem; }
+.feature .k { color: var(--muted); font-size: .7rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+.feature .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+.tree-pre { background: #0b0b0b; border: 1px solid #2a2a2a; border-radius: 8px; padding: 1rem; overflow: auto; max-height: 520px; font-size: .78rem; line-height: 1.4; white-space: pre; color: #d8e4d8; }
+.small-pre { max-height: 260px; }
+.tree-details summary { cursor: pointer; color: #ddd; font-weight: 700; margin: .3rem 0 .7rem; }
+.didactic { max-width: 1000px; padding-left: 1.3rem; }
+.didactic li { margin-bottom: .4rem; }

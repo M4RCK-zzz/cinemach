@@ -109,6 +109,31 @@ class CineMatchTest {
     }
 
     @Test
+    void j48ModelTrainsEvaluatesExplainsAndExposesTree() {
+        User lucia = user("lucia");
+        // elegir una película visible para lucia para probar la explicación personalizada
+        Movie visible = ctx.db().movies().stream()
+                .filter(m -> ctx.catalog().canView(lucia, m))
+                .findFirst().orElseThrow();
+
+        assertTrue(ctx.recommender().weka().isReady(),
+                "El árbol J48 debe entrenarse con la comunidad sintética sembrada");
+
+        var eval = ctx.recommender().modelEvaluation();
+        assertTrue(eval.isPresent(), "Debe existir la evaluación de validación cruzada");
+        assertTrue(eval.get().trainingInstances() >= 30);
+        assertTrue(eval.get().accuracyPct() >= 0.0 && eval.get().accuracyPct() <= 100.0);
+
+        var insight = ctx.recommender().weka().insightFor(lucia, visible);
+        assertTrue(insight.isPresent(), "insightFor debe explicar la predicción cuando el modelo está entrenado");
+        assertTrue(insight.get().probability() >= 0.0 && insight.get().probability() <= 1.0);
+        assertFalse(insight.get().explanation().isBlank());
+        assertFalse(insight.get().features().isEmpty(), "Deben exponerse los atributos leídos por el árbol");
+
+        assertTrue(ctx.recommender().weka().treeText().isPresent(), "El texto del árbol debe estar disponible");
+    }
+
+    @Test
     void lastAdminCannotBeDeleted() {
         User admin = user("admin");
         assertFalse(ctx.users().delete(admin, admin.id()).ok());

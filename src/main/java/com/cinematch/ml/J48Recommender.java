@@ -179,9 +179,56 @@ public final class J48Recommender {
     public synchronized String modelSummary() {
         ensureModel();
         if (model == null) return "J48: modelo no entrenado (datos insuficientes)";
-        return "J48: " + header.numInstances() + " instancias de entrenamiento · perfil "
+        int trained = lastEvaluation != null ? lastEvaluation.trainingInstances() : 0;
+        return "J48: " + trained + " instancias de entrenamiento · perfil "
                 + (config.pruned() ? "podado (confidenceFactor=" + config.confidenceFactor() + ")" : "sin podar")
                 + ", minNumObj=" + config.minNumObj();
+    }
+
+    /** Texto del árbol J48 aprendido (salida de {@code J48.toString()}), tal como lo genera Weka. */
+    public synchronized Optional<String> treeText() {
+        ensureModel();
+        return model == null ? Optional.empty() : Optional.of(model.toString());
+    }
+
+    /**
+     * Predicción detallada de J48 para mostrar en la ficha de la película: probabilidad, veredicto,
+     * explicación legible y los 11 atributos exactos que el árbol leyó. {@code Optional.empty()} si
+     * el modelo no está entrenado (datos insuficientes).
+     */
+    public synchronized Optional<Insight> insightFor(User user, Movie movie) {
+        ensureModel();
+        if (model == null || header == null) return Optional.empty();
+        try {
+            Instance inst = buildInstance(user, movie);
+            double[] dist = model.distributionForInstance(inst);
+            int idxYes = header.classAttribute().indexOfValue(CLASS_SI);
+            if (idxYes < 0 || dist.length == 0) return Optional.empty();
+            double p = clamp01(dist[idxYes]);
+            FeatureSet fs = computeFeatureSet(user, movie);
+
+            List<FeatureValue> rows = List.of(
+                    new FeatureValue("genero_principal (nominal)", movie.genres().isEmpty() ? "—" : movie.genres().get(0)),
+                    new FeatureValue("estreno (nominal)", movie.isPremiere() ? "SI" : "NO"),
+                    new FeatureValue("clasificacion_edad (nominal)", movie.ageRating().label()),
+                    new FeatureValue("genero_afinidad", signed(fs.genreAffinity())),
+                    new FeatureValue("director_afinidad", signed(fs.directorAffinity())),
+                    new FeatureValue("nota_media_usuario",
+                            String.format(java.util.Locale.ROOT, "%.2f ★", fs.userMean()) + (fs.userRatings() == 0 ? " (sin historial)" : "")),
+                    new FeatureValue("num_califs_usuario", Integer.toString(fs.userRatings())),
+                    new FeatureValue("popularidad_pelicula", String.format(java.util.Locale.ROOT, "%.2f ★", fs.moviePopularity())),
+                    new FeatureValue("num_califs_pelicula", Integer.toString(fs.movieRatings())),
+                    new FeatureValue("anio", Integer.toString(movie.year())),
+                    new FeatureValue("edad_minima", Integer.toString(movie.ageRating().minAge())));
+            return Optional.of(new Insight(p, p >= 0.5, explain(user, movie, p), rows));
+        } catch (Exception e) {
+            LOG.warning("J48: no se pudo explicar la predicción de la película " + movie.id() + ": " + e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private static String signed(double v) {
+        return String.format(java.util.Locale.ROOT, "%+.2f", v);
     }
 
     // ================================================================ construcción del modelo
@@ -339,6 +386,36 @@ public final class J48Recommender {
     private Instance buildInstance(User user, Movie movie) {
         if (header == null) throw new IllegalStateException("Modelo no entrenado");
         List<Attribute> attributes = headerAttributes();
+        FeatureSet fs = computeFeatureSet(user, movie);
+        double genreAffinity = fs.genreAffinity();
+        double userMean = fs.userMean();
+        int mCountM = fs.movieRatings();
+        double movieMean = fs.moviePopularity();
+
+        Set<String> genreValues = new TreeSet<>(db.allGenres());
+        DenseInstance inst = new DenseInstance(attributes.size());
+        inst.setDataset(header);
+        setNominal(inst, attributes.get(0), movie.genres().get(0), genreValues);
+        inst.setValue(attributes.get(1), movie.isPremiere() ? "SI" : "NO");
+        inst.setValue(attributes.get(2), movie.ageRating().label());
+        inst.setValue(attributes.get(3), genreAffinity);
+        inst.setValue(attributes.get(4), fs.directorAffinity());
+        inst.setValue(attributes.get(5), userMean);
+        inst.setValue(attributes.get(6), fs.userRatings());
+        inst.setValue(attributes.get(7), movieMean);
+        inst.setValue(attributes.get(8), mCountM);
+        inst.setValue(attributes.get(9), movie.year());
+        inst.setValue(attributes.get(10), movie.ageRating().minAge());
+        // La clase queda sin valor: solo se usa para predecir, nunca como entrada.
+        return inst;
+    }
+
+    /**
+     * Características numéricas EXACTAS que J48 lee para el par (usuario, película),
+     * calculadas una sola vez y compartidas por la predicción y la explicación web.
+     * En predicción no se aplica leave-one-out (la clase no existe aún para este par).
+     */
+    private FeatureSet computeFeatureSet(User user, Movie movie) {
         Map<String, Map<Integer, Integer>> matrix = db.ratingMatrix();
 
         int uSum = 0, uCount = 0;
@@ -372,22 +449,8 @@ public final class J48Recommender {
         int mCountM = mCount.getOrDefault(movie.id(), 0);
         double movieMean = mCountM > 0 ? (double) mSum.get(movie.id()) / mCountM : GLOBAL_MEAN;
 
-        Set<String> genreValues = new TreeSet<>(db.allGenres());
-        DenseInstance inst = new DenseInstance(attributes.size());
-        inst.setDataset(header);
-        setNominal(inst, attributes.get(0), movie.genres().get(0), genreValues);
-        inst.setValue(attributes.get(1), movie.isPremiere() ? "SI" : "NO");
-        inst.setValue(attributes.get(2), movie.ageRating().label());
-        inst.setValue(attributes.get(3), genreAffinity);
-        inst.setValue(attributes.get(4), dDev.getOrDefault(movie.director(), 0.0));
-        inst.setValue(attributes.get(5), userMean);
-        inst.setValue(attributes.get(6), uCount);
-        inst.setValue(attributes.get(7), movieMean);
-        inst.setValue(attributes.get(8), mCountM);
-        inst.setValue(attributes.get(9), movie.year());
-        inst.setValue(attributes.get(10), movie.ageRating().minAge());
-        // La clase queda sin valor: solo se usa para predecir, nunca como entrada.
-        return inst;
+        return new FeatureSet(genreAffinity, dDev.getOrDefault(movie.director(), 0.0),
+                userMean, uCount, movieMean, mCountM);
     }
 
     /** Atributos del modelo final (los mismos objetos que el header). */
@@ -479,6 +542,22 @@ public final class J48Recommender {
 
     /** Resultado intermedio del entrenamiento. */
     private record TrainResult(Instances data, ArrayList<Attribute> attributes, int numNo, int numSi) {
+    }
+
+    /** Características numéricas del par (usuario, película) calculadas en una sola pasada. */
+    private record FeatureSet(double genreAffinity, double directorAffinity, double userMean,
+                              int userRatings, double moviePopularity, int movieRatings) {
+    }
+
+    /** Un atributo del modelo y el valor exacto que J48 leyó para el par (usuario, película). */
+    public record FeatureValue(String attribute, String value) {
+    }
+
+    /**
+     * Predicción J48 completa para la web: probabilidad de la clase «recomienda», veredicto binario
+     * (umbral 0.5, la decisión de la hoja), explicación legible y los atributos leídos por el árbol.
+     */
+    public record Insight(double probability, boolean recommend, String explanation, List<FeatureValue> features) {
     }
 
     // ================================================================ configuración

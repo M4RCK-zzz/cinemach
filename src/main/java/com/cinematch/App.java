@@ -14,6 +14,7 @@ import com.cinematch.web.controller.AdminMoviesController;
 import com.cinematch.web.controller.ApiController;
 import com.cinematch.web.controller.AuthController;
 import com.cinematch.web.controller.CatalogController;
+import com.cinematch.web.controller.ModelController;
 import com.cinematch.web.controller.StaffController;
 
 import java.time.Duration;
@@ -37,6 +38,7 @@ public final class App {
         Router router = new Router();
         new AuthController(ctx).register(router);
         new CatalogController(ctx).register(router);
+        new ModelController(ctx).register(router);
         new StaffController(ctx).register(router);
         new AdminMoviesController(ctx).register(router);
         new ApiController(ctx).register(router);
