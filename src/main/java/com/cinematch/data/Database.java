@@ -113,9 +113,12 @@ public final class Database {
             Instant created = parseInstant(f[8], Instant.now());
             Instant lastLogin = f[9].isBlank() ? null : parseInstant(f[9], null);
             Set<String> genres = f[7].isBlank() ? Set.of()
-                    : new LinkedHashSet<>(List.of(f[7].split(";")));
+                    : new LinkedHashSet<>(List.of(f[7].split("[;,]")));
+            boolean legacyOrder = f[5].startsWith("pbkdf2$");
+            String hash = legacyOrder ? f[5] : f[6];
+            boolean active = Boolean.parseBoolean(legacyOrder ? f[6] : f[5]);
             User u = new User(f[0], f[1], f[2], f[3], Role.parse(f[4], Role.ESTANDAR),
-                    f[6], Boolean.parseBoolean(f[5]), genres, created, lastLogin);
+                    hash, active, genres, created, lastLogin);
             users.put(u.id(), u);
         }
     }
@@ -130,7 +133,7 @@ public final class Database {
             int id = parseInt(f[0], -1);
             if (id <= 0) continue;
             List<String> genres = f[4].isBlank() ? List.of("Drama")
-                    : new ArrayList<>(List.of(f[4].split(";")));
+                    : new ArrayList<>(List.of(f[4].split("[;,]")));
             Movie m = new Movie(id, f[1], f[2], parseInt(f[3], 2000), genres,
                     f[5], AgeRating.fromLabel(f[6]), parseInt(f[7], 90),
                     f[8], f.length > 9 ? f[9] : "");
@@ -503,7 +506,7 @@ public final class Database {
         List<String[]> rows = new ArrayList<>();
         if (!Files.exists(file)) return rows;
         for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-            if (raw.isBlank()) continue;
+            if (raw.isBlank() || raw.startsWith("#")) continue;
             rows.add(splitEscaped(raw));
         }
         return rows;
