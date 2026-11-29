@@ -1,0 +1,27 @@
+# Blueprint de Render: New → Blueprint → seleccionar este repositorio.
+services:
+  - type: web
+    name: cinematch
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"          # pon "false" en producción real para ocultar las credenciales del login
+      - key: APP_TIMEZONE
+        value: America/Lima
+      - key: ADMIN_PASSWORD
+        sync: false            # Render te la pedirá al crear el servicio
+      - key: SUPERVISOR_PASSWORD
+        sync: false
+      - key: TMDB_API_KEY
+        sync: false            # opcional: activa los pósters oficiales
+    # Con un plan de pago, descomenta esto para que los datos sobrevivan a los redeploys:
+    # disk:
+    #   name: cinematch-data
+    #   mountPath: /app/data
+    #   sizeGB: 1

@@ -1,0 +1,9 @@
+target/
+data/
+nbproject/
+.idea/
+.vscode/
+*.iml
+.git/
+vercel/
+*.md
