@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    { "source": "/(.*)", "destination": "https://cinematch.onrender.com/$1" }
+    { "source": "/(.*)", "destination": "https://cinematch-a7oi.onrender.com/$1" }
   ]
 }
