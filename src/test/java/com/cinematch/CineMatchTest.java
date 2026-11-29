@@ -138,4 +138,24 @@ class CineMatchTest {
         User admin = user("admin");
         assertFalse(ctx.users().delete(admin, admin.id()).ok());
     }
+
+    @Test
+    void legacyUsersTsvIsAccepted() throws Exception {
+        Path legacyDir = Files.createTempDirectory("cinematch-legacy");
+        String hash = PasswordHasher.hash("Admin2026!");
+        String legacyTsv = "# id\tusuario\tnombre\temail\trol\thash\tactivo\tgeneros\tcreado\tultimo_acceso\n"
+                + "u-admin-1\tadmin\tAdministrador Legacy\tadmin@cinematch.pe\tADMIN\t"
+                + hash + "\ttrue\tCiencia ficción,Drama\t2026-11-23T13:58:46Z\t\n";
+        Files.writeString(legacyDir.resolve("users.tsv"), legacyTsv, java.nio.charset.StandardCharsets.UTF_8);
+
+        System.setProperty("DATA_DIR", legacyDir.toString());
+        System.setProperty("POSTER_PREFETCH", "false");
+        AppContext legacyCtx = App.bootstrap(AppConfig.fromEnvironment());
+
+        UserService.Result res = legacyCtx.users().login("admin", "Admin2026!");
+        assertTrue(res.ok(), "Debe permitir iniciar sesión con users.tsv en formato legacy");
+        assertTrue(res.user().active());
+        assertTrue(res.user().favoriteGenres().contains("Ciencia ficción"));
+        assertTrue(res.user().favoriteGenres().contains("Drama"));
+    }
 }
