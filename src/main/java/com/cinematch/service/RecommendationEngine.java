@@ -1,6 +1,7 @@
 package com.cinematch.service;
 
 import com.cinematch.data.Database;
+import com.cinematch.ml.J48Recommender;
 import com.cinematch.model.Movie;
 import com.cinematch.model.Rating;
 import com.cinematch.model.Recommendation;
@@ -19,14 +20,17 @@ import java.util.function.ToDoubleFunction;
 /**
  * Motor de recomendación híbrido:
  * <ol>
- *   <li><b>Filtrado colaborativo usuario-usuario</b>: similitud de Pearson (con penalización por
- *       poca superposición) contra todos los espectadores; predice la nota que el usuario daría.</li>
+ *   <li><b>Árbol de decisión J48 (Weka)</b>: clasificador supervisado entrenado con todas las
+ *       calificaciones (usuarios + comunidad) que predice si al usuario le gustará cada candidato
+ *       ("recomienda": estrellas ≥ 4). Es la señal principal cuando hay suficientes datos.</li>
  *   <li><b>Basado en contenido</b>: perfil de gustos por género y director construido con las
  *       calificaciones, lo visto y los géneros favoritos declarados.</li>
+ *   <li><b>Filtrado colaborativo usuario-usuario</b>: similitud de Pearson con penalización por poca
+ *       superposición (segundo plano frente a J48).</li>
  *   <li><b>Popularidad</b>: promedio bayesiano + vistas, para el "arranque en frío".</li>
  * </ol>
- * Los pesos se adaptan: cuantas más calificaciones tiene el usuario, más pesa el colaborativo.
- * Cada recomendación incluye una explicación legible ("Porque te gusta Ciencia ficción").
+ * Los pesos se adaptan: J48 domina cuando está entrenado; sin datos suficientes se usa el híbrido clásico.
+ * Cada recomendación incluye una explicación legible ("J48 · porque te gusta Ciencia ficción · confianza 82%").
  */
 public final class RecommendationEngine {
 
@@ -35,10 +39,22 @@ public final class RecommendationEngine {
 
     private final Database db;
     private final CatalogService catalog;
+    private final J48Recommender j48;
 
     public RecommendationEngine(Database db, CatalogService catalog) {
         this.db = db;
         this.catalog = catalog;
+        this.j48 = new J48Recommender(db);
+    }
+
+    /** Acceso al motor Weka (métricas de evaluación, resumen del modelo) para el panel o pruebas. */
+    public J48Recommender weka() {
+        return j48;
+    }
+
+    /** Métricas de la última validación cruzada del modelo J48, si fue posible entrenarlo. */
+    public Optional<J48Recommender.EvaluationSummary> modelEvaluation() {
+        return j48.lastEvaluation();
     }
 
     // ================================================================ recomendaciones personales
@@ -58,12 +74,15 @@ public final class RecommendationEngine {
         double[] contentRaw = new double[candidates.size()];
         double[] cfRaw = new double[candidates.size()];
         double[] popRaw = new double[candidates.size()];
+        double[] j48Raw = new double[candidates.size()];
+        boolean j48Ready = j48.isReady();
         for (int i = 0; i < candidates.size(); i++) {
             Movie m = candidates.get(i);
             contentRaw[i] = profile.score(m);
             CatalogService.MovieStats s = stats.getOrDefault(m.id(), CatalogService.MovieStats.EMPTY);
             popRaw[i] = s.bayesian() + Math.log1p(s.views()) * 0.15;
             cfRaw[i] = cf.getOrDefault(m.id(), Double.NaN);
+            j48Raw[i] = j48Ready ? j48.probabilityRecommend(user, m) : -1.0;
         }
         double[] content = minMax(contentRaw);
         double[] pop = minMax(popRaw);
@@ -72,19 +91,30 @@ public final class RecommendationEngine {
         int n = mine.size();
         double wCf = n >= 3 && !cf.isEmpty() ? Math.min(0.45, 0.15 + n * 0.02) : 0.0;
         double wContent = profile.isEmpty() ? 0.15 : 0.45;
-        double wPop = 1.0 - wCf - wContent;
+        double wJ48 = 0.0;
+        if (j48Ready) {
+            wJ48 = 0.55;                              // el árbol es la señal principal
+            wContent = profile.isEmpty() ? 0.05 : 0.25;
+            wCf = Math.min(0.10, wCf);                // el CF queda como señal secundaria
+        }
+        double wPop = Math.max(0.0, 1.0 - wJ48 - wContent - wCf);
 
         List<Recommendation> out = new ArrayList<>(candidates.size());
         for (int i = 0; i < candidates.size(); i++) {
             Movie m = candidates.get(i);
             double c = Double.isNaN(cfNorm[i]) ? pop[i] * 0.8 : cfNorm[i]; // sin vecinos: aproximación por popularidad
-            double partCf = wCf * c, partContent = wContent * content[i], partPop = wPop * pop[i];
-            double score = partCf + partContent + partPop;
+            double pJ48 = j48Raw[i] < 0 ? 0.5 : j48Raw[i];                  // sin predicción: neutro
+            double partCf = wCf * c, partContent = wContent * content[i], partPop = wPop * pop[i], partJ48 = wJ48 * pJ48;
+            double score = partCf + partContent + partPop + partJ48;
             String reason;
-            if (partCf >= partContent && partCf >= partPop && !Double.isNaN(cfNorm[i]) && wCf > 0) {
+            if (j48Ready && j48Raw[i] >= 0.62 && partJ48 >= partContent && partJ48 >= Math.max(partCf, partPop)) {
+                reason = j48.explain(user, m, j48Raw[i]);
+            } else if (partCf >= partContent && partCf >= partPop && !Double.isNaN(cfNorm[i]) && wCf > 0) {
                 reason = "Espectadores con gustos como los tuyos la calificaron alto";
             } else if (!profile.isEmpty() && (partContent >= partPop || content[i] >= 0.5)) {
                 reason = profile.explain(m);
+            } else if (j48Ready && j48Raw[i] >= 0.55) {
+                reason = j48.explain(user, m, j48Raw[i]);
             } else {
                 reason = "Popular en CineMatch";
             }

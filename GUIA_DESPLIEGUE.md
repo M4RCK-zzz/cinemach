@@ -1,6 +1,6 @@
 # Guía de despliegue — CineMatch
 
-Plataforma de streaming con recomendaciones personalizadas, escrita **100% en Java 17** (sin frameworks, sin base de datos externa). Esta guía cubre: ejecución en NetBeans, Docker local, Render y Vercel.
+Plataforma de streaming con recomendaciones personalizadas, escrita **100% en Java 17** (sin frameworks web, sin base de datos externa; la única dependencia es Weka para el árbol de decisión J48). Esta guía cubre: ejecución en NetBeans, Docker local, Render y Vercel.
 
 ---
 
@@ -55,6 +55,10 @@ java -jar target/cinematch.jar
 |---|---|---|
 | `PORT` | `8080` | Puerto HTTP (Render lo define solo) |
 | `DATA_DIR` | `data` | Carpeta donde se guardan los archivos de datos |
+| `WEKA_J48_PRUNED` | `true` | `false` entrena el árbol J48 **sin podar** (unpruned) |
+| `WEKA_J48_CONFIDENCE` | `0.25` | Factor de confianza de la poda pesimista (menor = poda más agresiva) |
+| `WEKA_J48_MIN_OBJ` | `2` | Mínimo de instancias por hoja del árbol J48 |
+| `WEKA_J48_FOLDS` | `3` | Folds para la poda interna del J48 |
 | `TMDB_API_KEY` | — | Activa los pósters oficiales de TMDB (ver sección 7) |
 | `TMDB_READ_TOKEN` | — | Alternativa a la anterior (token v4 "Read Access Token") |
 | `COOKIE_SECURE` | `false` | `true` en producción con HTTPS |
@@ -62,6 +66,19 @@ java -jar target/cinematch.jar
 | `SESSION_HOURS` | `8` | Duración de la sesión |
 | `APP_TIMEZONE` | `America/Lima` | Zona horaria de las fechas |
 | `ADMIN_PASSWORD`, `SUPERVISOR_PASSWORD`, `PREMIUM_PASSWORD`, `ESTANDAR_PASSWORD`, `INFANTIL_PASSWORD` | ver tabla | Contraseñas iniciales |
+
+### 3.1 El motor de recomendación J48 (Weka)
+
+CineMatch recomienda con un **árbol de decisión J48** (`weka.classifiers.trees.J48`, la C4.5 de Quinlan implementada en Weka), entrenado con todas las calificaciones disponibles (usuarios reales + 64 perfiles sintéticos de la comunidad que se generan de forma determinista en el arranque y que nunca se guardan en disco).
+
+- **Qué predice:** la clase nominal `recomienda ∈ {NO, SI}` (un par usuario–película vale `SI` cuando la calificación es ≥ 4 estrellas).
+- **Atributos:** `genero_principal` y `clasificacion_edad` (nominales), `estreno` (nominal), y numéricos `genero_afinidad`, `director_afinidad`, `nota_media_usuario`, `num_califs_usuario`, `popularidad_pelicula`, `num_califs_pelicula`, `anio`, `edad_minima`. Las afinidades se calculan con *leave-one-out* para que la fila a predecir no se filtre a sí misma.
+- **Nominales y UTF-8:** los valores nominales se declaran una sola vez en la cabecera del `Instances` y se reutilizan en entrenamiento y predicción; el catálogo se persiste en UTF-8 (TSV escapado) y Weka recibe `String` de Java ya decodificados.
+- **Evaluación:** tras cada entrenamiento se corre una **validación cruzada (hasta 10 folds)** con un `weka.classifiers.Evaluation` independiente y las métricas (precisión, kappa, MAE) quedan disponibles en logs y vía `RecommendationEngine.modelEvaluation()`.
+- **Reentrenamiento:** el modelo se entrena de forma perezosa y se reconstruye solo cuando cambia la "firma" del almacén (nº de calificaciones, nº de películas, conjunto de géneros).
+- **Poda:** por defecto J48 se entrena **podado** (`WEKA_J48_PRUNED=true`, `WEKA_J48_CONFIDENCE=0.25`, `WEKA_J48_MIN_OBJ=2`, `WEKA_J48_FOLDS=3`). Con `WEKA_J48_PRUNED=false` el árbol no se poda.
+- **Reglas por rol intactas:** el árbol jamás viola las reglas de negocio — los candidatos se filtran antes por visibilidad (edad del perfil Infantil, estrenos solo Premium/Staff) y se excluyen las películas ya vistas o calificadas.
+- **Arranque en frío:** sin calificaciones suficientes (< 30 instancias o una sola clase), el motor cae al híbrido clásico (contenido + colaborativo + popularidad) y las fichas lo indican.
 
 ---
 
@@ -102,12 +119,12 @@ git push -u origin main
 5. **Create Web Service**.
 
 ### 5.3 Verificar
-- `https://cinematch.onrender.com/health` debe responder `{"status":"UP","movies":240,...}`.
+- `https://cinematch.onrender.com/health` debe responder `{"status":"UP","movies":277,...}`.
 - Entra con `admin` y la contraseña que configuraste.
 
 ### 5.4 Importante sobre el plan gratuito
 - **Se duerme tras 15 min sin tráfico**; la primera visita después tarda ~50 s en despertar.
-- **El disco es efímero:** cada redeploy o reinicio vuelve a los datos iniciales (usuarios demo, catálogo de 240 películas). Para conservar datos usa un plan de pago con **Persistent Disk** montado en `/app/data` (bloque `disk` comentado en `render.yaml`).
+- **El disco es efímero:** cada redeploy o reinicio vuelve a los datos iniciales (usuarios demo, catálogo de 277 películas). Para conservar datos usa un plan de pago con **Persistent Disk** montado en `/app/data` (bloque `disk` comentado en `render.yaml`).
 
 ---
 
@@ -127,7 +144,7 @@ Vercel **no ejecuta servidores Java** (solo Node, Python, Go, Ruby y sitios est�
 
 ## 7. Pósters de las películas
 
-La app siempre muestra un póster para cada una de las 240 películas, con este orden de prioridad:
+La app siempre muestra un póster para cada una de las 277 películas, con este orden de prioridad:
 
 1. **URL personalizada** cargada por el administrador en *Catálogo → Editar*.
 2. **Póster oficial de TMDB** si configuras `TMDB_API_KEY`. Se buscan automáticamente por título original y año, se precargan en segundo plano al arrancar y quedan en caché (`data/poster-cache.tsv`).
