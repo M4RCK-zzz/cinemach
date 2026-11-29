@@ -103,7 +103,8 @@ public final class Database {
 
     private void loadUsers() throws IOException {
         users.clear();
-        // Orden de columnas (ver persistUsers): id, username, nombre, email, rol, activo, hash, géneros, createdAt, lastLogin.
+        // Orden actual (ver persistUsers): id, username, nombre, email, rol, activo, hash, géneros, createdAt, lastLogin.
+        // Tolerancia legacy: si f[5] comienza con "pbkdf2$", se asume orden antiguo (hash, activo) y géneros por coma o ';'.
         // splitEscaped() ya devuelve los campos sin escapar.
         for (String[] f : readTsv(usersFile)) {
             if (f.length < 10) {
@@ -115,6 +116,10 @@ public final class Database {
             Set<String> genres = f[7].isBlank() ? Set.of()
                     : new LinkedHashSet<>(List.of(f[7].split("[;,]")));
             boolean legacyOrder = f[5].startsWith("pbkdf2$");
+            if (!legacyOrder && !"true".equalsIgnoreCase(f[5]) && !"false".equalsIgnoreCase(f[5])) {
+                LOG.warning("Columna 'activo' ambigua en users.tsv para usuario '" + f[1]
+                        + "' (valor='" + f[5] + "'); se interpreta como inactivo.");
+            }
             String hash = legacyOrder ? f[5] : f[6];
             boolean active = Boolean.parseBoolean(legacyOrder ? f[6] : f[5]);
             User u = new User(f[0], f[1], f[2], f[3], Role.parse(f[4], Role.ESTANDAR),
